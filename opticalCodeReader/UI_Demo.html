@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>ESP32 BLE QR Reader</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+    }
+
+    #latestQR {
+      font-size: 1.5em;
+      font-weight: bold;
+      color: #0066cc;
+      margin: 10px 0;
+    }
+
+    table {
+      border-collapse: collapse;
+      width: 100%;
+    }
+
+    th, td {
+      border: 1px solid #999;
+      padding: 8px;
+    }
+
+    th {
+      background-color: #eee;
+    }
+
+    .flex-container {
+      display: flex;
+      gap: 30px;
+      margin-top: 20px;
+      align-items: flex-start;
+    }
+
+    .flex-child {
+      flex: 1;
+    }
+
+    #generator {
+      margin-top: 0;
+    }
+
+    #qrCanvas {
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <h2>ESP32 QR Code Reader</h2>
+  <button onclick="connectToBLE()">Connect to ESP32</button>
+
+  <p><strong>Latest QR:</strong></p>
+  <div id="latestQR">Not connected</div>
+
+  <div class="flex-container">
+    <div class="flex-child">
+      <h3>Scanned QR History</h3>
+      <table>
+        <thead>
+          <tr><th>#</th><th>QR Code</th></tr>
+        </thead>
+        <tbody id="qrTable">
+        </tbody>
+      </table>
+    </div>
+
+    <div class="flex-child" id="generator">
+      <h3>QR Code Generator</h3>
+      <input type="text" id="qrInput" placeholder="Enter text here">
+      <button onclick="generateQR()">Generate</button>
+      <canvas id="qrCanvas"></canvas>
+    </div>
+  </div>
+
+  <!-- QRious CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/qrious/dist/qrious.min.js"></script>
+
+  <script>
+    const SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+    const CHARACTERISTIC_UUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+    let scanCount = 0;
+
+    async function connectToBLE() {
+      try {
+        const device = await navigator.bluetooth.requestDevice({
+          filters: [{ name: 'ESP32_QR_Scanner' }],
+          optionalServices: [SERVICE_UUID]
+        });
+
+        const server = await device.gatt.connect();
+        const service = await server.getPrimaryService(SERVICE_UUID);
+        const characteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
+
+        const value = await characteristic.readValue();
+        handleQRData(new TextDecoder().decode(value));
+
+        characteristic.startNotifications();
+        characteristic.addEventListener("characteristicvaluechanged", event => {
+          const val = new TextDecoder().decode(event.target.value);
+          handleQRData(val);
+        });
+
+      } catch (error) {
+        console.error("BLE Error:", error);
+        alert("Connection failed: " + error);
+      }
+    }
+
+    function handleQRData(qrText) {
+      if (!qrText) return;
+
+      scanCount += 1;
+      document.getElementById("latestQR").textContent = qrText;
+
+      const row = document.createElement("tr");
+      const cellIndex = document.createElement("td");
+      const cellText = document.createElement("td");
+
+      cellIndex.textContent = scanCount;
+      cellText.textContent = qrText;
+
+      row.appendChild(cellIndex);
+      row.appendChild(cellText);
+      document.getElementById("qrTable").appendChild(row);
+    }
+
+    function generateQR() {
+      const text = document.getElementById("qrInput").value;
+      if (!text) {
+        alert("Please enter text to generate QR code.");
+        return;
+      }
+
+      new QRious({
+        element: document.getElementById('qrCanvas'),
+        value: text,
+        size: 200
+      });
+    }
+  </script>
+</body>
+</html>
